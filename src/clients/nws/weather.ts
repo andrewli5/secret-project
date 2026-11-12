@@ -335,7 +335,13 @@ export const getWeatherData = async (): Promise<WeatherData> => {
   const dailyWeather = layer<WeatherCell[]>('weather');
   const dailySky = layer<number>('skyCover');
 
-  const dayKeys = [...new Set([...highs.keys(), ...lows.keys()])].sort().slice(0, 8);
+  // Overnight windows that began yesterday evening are still in the grid; they would otherwise
+  // become index 0 ("today") with a mismatched high/low.
+  const todayKey = localDateKey(new Date(now));
+  const dayKeys = [...new Set([...highs.keys(), ...lows.keys()])]
+    .filter((key) => key >= todayKey)
+    .sort()
+    .slice(0, 8);
 
   const time: Date[] = [];
   const temperature_2m_max: number[] = [];
@@ -348,8 +354,11 @@ export const getWeatherData = async (): Promise<WeatherData> => {
     const hi = highs.get(key);
     const lo = lows.get(key);
     time.push(new Date(`${key}T00:00:00`));
-    temperature_2m_max.push(cToF(hi ?? lo ?? 0));
-    temperature_2m_min.push(cToF(lo ?? hi ?? 0));
+    const hiC = hi ?? lo ?? 0;
+    const loC = lo ?? hi ?? 0;
+    // The high and low come from different NWS windows, so guard against an inverted pair.
+    temperature_2m_max.push(cToF(Math.max(hiC, loC)));
+    temperature_2m_min.push(cToF(Math.min(hiC, loC)));
     weather_code.push(
       resolveWmoCode(valueAt<WeatherCell[]>(dailyWeather, noon), valueAt<number>(dailySky, noon)),
     );
